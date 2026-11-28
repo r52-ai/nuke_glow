@@ -9,11 +9,11 @@ Frame 1175 from Richard Weeks' aura render. The panels use the same exposure and
 ## Install in Nuke Indie or Nuke
 
 1. Unzip the release into a folder called `nuke_glow`, or use your Git checkout. Confirm that `ControlledGlow.gizmo` and the supplied `menu.py` sit together directly inside that folder.
-2. Open your personal `.nuke/init.py`. On Windows this is usually `%USERPROFILE%\.nuke\init.py`. Create the file if needed and append the two lines below, changing the path to the folder you chose.
+2. Open your personal `.nuke/init.py`. On Windows this is usually `%USERPROFILE%\.nuke\init.py`. Create the file if needed and append the two lines below, replacing `{source_folder}` with the full path to the folder on your computer that contains `ControlledGlow.gizmo` and `menu.py`.
 
    ```python
    import nuke
-   nuke.pluginAddPath(r"E:/r52.ai/github/nuke_glow")
+   nuke.pluginAddPath(r"{source_folder}")
    ```
 
 3. Restart Nuke. In the Node Graph press **Tab**, type **Controlled Glow**, and press **Enter**. The node is also under **R52 → Controlled Glow**. Install the same version on any machine that opens a comp referencing the gizmo.
