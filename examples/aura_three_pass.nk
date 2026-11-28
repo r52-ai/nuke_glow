@@ -1,0 +1,128 @@
+Root {
+ first_frame 1175
+ last_frame 1175
+ frame 1175
+ fps 24
+ format "1920 1080 0 0 1920 1080 1 HD_1080"
+ colorManagement OCIO
+ OCIO_config fn-nuke_cg-config-v2.2.0_aces-v1.3_ocio-v2.4
+ workingSpaceLUT ACEScg
+}
+Read {
+ inputs 0
+ file "[file dirname [value root.name]]/assets/aura_1175.exr"
+ first 1175
+ last 1175
+ origfirst 1175
+ origlast 1175
+ raw true
+ name Aura
+ xpos 510
+ ypos 0
+}
+ColorCorrect {
+ channels rgb
+ saturation 2.57
+ name ColorCorrect2
+ label "Aura grade"
+ xpos 510
+ ypos 90
+}
+set sourceImage [stack 0]
+push 0
+push $sourceImage
+ControlledGlow {
+ inputs 2
+ name Core
+ view_mode "Core only"
+ cut 0.15
+ core_size 3
+ core_gain 0.65
+ mix_glow 0.7
+ xpos -160
+ ypos 215
+}
+set passCore [stack 0]
+push 0
+push $sourceImage
+ControlledGlow {
+ inputs 2
+ name InnerBloom
+ view_mode "Inner bloom only"
+ cut 0.35
+ body_size 22
+ body_gain 0.85
+ mix_glow 0.55
+ xpos 65
+ ypos 215
+}
+set passInnerBloom [stack 0]
+push 0
+push $sourceImage
+ControlledGlow {
+ inputs 2
+ name OuterBloom
+ view_mode "Outer halo only"
+ cut 0.5
+ halo_size 100
+ halo_gain 1.25
+ mix_glow 0.26
+ green_width 1.2
+ blue_width 1.4
+ xpos 290
+ ypos 215
+}
+set passOuterBloom [stack 0]
+push $passCore
+push $passInnerBloom
+Merge2 {
+ inputs 2
+ operation plus
+ Achannels rgb
+ Bchannels rgb
+ output rgb
+ bbox union
+ name CorePlusInner
+ xpos 65
+ ypos 335
+}
+set CorePlusInner [stack 0]
+push $CorePlusInner
+push $passOuterBloom
+Merge2 {
+ inputs 2
+ operation plus
+ Achannels rgb
+ Bchannels rgb
+ output rgb
+ bbox union
+ name AllGlow
+ xpos 290
+ ypos 420
+}
+set AllGlow [stack 0]
+push $AllGlow
+push $sourceImage
+Merge2 {
+ inputs 2
+ operation plus
+ Achannels rgb
+ Bchannels rgb
+ output rgb
+ bbox union
+ name FinalComposite
+ xpos 510
+ ypos 525
+}
+set FinalComposite [stack 0]
+push $passOuterBloom
+push $passInnerBloom
+push $passCore
+push $sourceImage
+push $FinalComposite
+Viewer {
+ inputs 5
+ name Compare
+ xpos 510
+ ypos 685
+}

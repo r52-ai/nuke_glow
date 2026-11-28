@@ -1,0 +1,518 @@
+Gizmo {
+ inputs 2
+ tile_color 0x665482ff
+ help "Controlled Glow 0.1.0-alpha.1. Scene-linear glow with Add and Screen compositing. Connect beauty to Image and an optional emission pass to Emitter. All sizes are Nuke blur pixels. Output previews are RGB."
+ addUserKnob {20 glow_tab l "Controlled Glow"}
+ addUserKnob {4 view_mode l "Output" t "Composite preserves plate alpha and auxiliary channels. Other views are RGB diagnostics." M {Composite "Glow only" "Qualified source" "Outer halo only" "Core only" "Inner bloom only"}}
+ addUserKnob {4 composite_mode l "Composite mode" t "Combine glow RGB with Image using a native Nuke Merge. Applies to the Composite output." M {Add Screen}}
+ addUserKnob {7 glow_ev l "Glow exposure (stops)" t "Changes just the added light. One stop doubles it." R -6 6}
+ glow_ev 0
+ addUserKnob {7 mix_glow l "Glow mix" t "Scales the composite glow and all isolated light passes. Zero restores the image." R 0 1}
+ mix_glow 1
+ addUserKnob {4 key_mode l "Key from" t "Max RGB retains saturated emitters. Luma options assume the selected linear working primaries." M {"Max RGB" "ACEScg luma" "Rec.709 luma"}}
+ addUserKnob {7 cut l "Threshold" t "Scene-linear brightness threshold. Use zero for a clean emission pass." R 0 8}
+ cut 0
+ addUserKnob {7 knee l "Soft knee" t "Transition half-width in scene-linear units, capped at the threshold. Zero threshold passes positive emitters." R 0 2}
+ knee 0.25
+ addUserKnob {7 width_scale l "Master width" t "Multiplies all blur widths. Sizes below are pixels at the input resolution." R 0.1 5}
+ width_scale 1
+ addUserKnob {7 x_aspect l "Horizontal stretch" t "Scales horizontal width only. One gives a round kernel on square pixels." R 0.25 4}
+ x_aspect 1
+ addUserKnob {7 core_size l "Core size (px)" t "Base blur size for this pair of overlapping Gaussian blurs." R 0 240}
+ core_size 4
+ addUserKnob {7 core_gain l "Core gain" t "Amount of light in this band. Zero mutes it." R 0 5}
+ core_gain 0.65
+ addUserKnob {7 body_size l "Inner bloom size (px)" t "Base blur size for this pair of overlapping Gaussian blurs." R 0 240}
+ body_size 22
+ addUserKnob {7 body_gain l "Inner bloom gain" t "Amount of light in this band. Zero mutes it." R 0 5}
+ body_gain 0.85
+ addUserKnob {7 halo_size l "Halo size (px)" t "Base blur size for this pair of overlapping Gaussian blurs." R 0 240}
+ halo_size 95
+ addUserKnob {7 halo_gain l "Halo gain" t "Amount of light in this band. Zero mutes it." R 0 5}
+ halo_gain 1.25
+ addUserKnob {18 halo_color l "Outer color" t "Scene-linear RGB color used when Outer color mix is above zero. The core keeps its original color." }
+ halo_color {0.32 0.055 1}
+ addUserKnob {7 color_mix l "Outer color mix" t "Tints the halo fully at one and the body at 40 percent of that amount. The core keeps its original RGB." R 0 1}
+ color_mix 0
+ addUserKnob {7 red_width l "Red halo width" t "Width multiplier for this color channel in the outer halo." R 0.1 3}
+ red_width 1
+ addUserKnob {7 green_width l "Green halo width" t "Width multiplier for this color channel in the outer halo." R 0.1 3}
+ green_width 1
+ addUserKnob {7 blue_width l "Blue halo width" t "Width multiplier for this color channel in the outer halo." R 0.1 3}
+ blue_width 1
+}
+Input {
+ inputs 0
+ number 0
+ name Image
+ xpos 0
+ ypos 0
+}
+set cgImage [stack 0]
+Input {
+ inputs 0
+ number 1
+ name Emitter
+ xpos 180
+ ypos 0
+}
+set cgEmitter [stack 0]
+push $cgEmitter
+push $cgImage
+Switch {
+ inputs 2
+ which {{"[exists parent.input1]"}}
+ name ChooseEmitter
+ xpos 180
+ ypos 60
+}
+set cgChooseEmitter [stack 0]
+push $cgChooseEmitter
+Remove {
+ operation keep
+ channels rgba
+ name OnlyRGBA
+ xpos 180
+ ypos 110
+}
+set cgOnlyRGBA [stack 0]
+push $cgOnlyRGBA
+Expression {
+ temp_name0 level
+ temp_expr0 "max(0,parent.key_mode==0?max(r,max(g,b)):(parent.key_mode==1?0.272229*r+0.674082*g+0.053689*b:0.2126*r+0.7152*g+0.0722*b))"
+ temp_name1 halfk
+ temp_expr1 "min(max(parent.knee,0),max(parent.cut,0))"
+ temp_name2 ramp
+ temp_expr2 "min(max(level-parent.cut+halfk,0),2*halfk)"
+ temp_name3 weight
+ temp_expr3 "parent.cut<=0?1:max(max(level-parent.cut,0),ramp*ramp/max(4*halfk,0.00000001))/max(level,0.00000001)"
+ expr0 "max(r,0)*weight"
+ expr1 "max(g,0)*weight"
+ expr2 "max(b,0)*weight"
+ expr3 "0"
+ name ExtractEmitters
+ xpos 180
+ ypos 160
+}
+set cgExtractEmitters [stack 0]
+push $cgExtractEmitters
+Blur {
+ channels rgb
+ filter gaussian
+ crop false
+ size {{max(0,parent.core_size)*max(0,parent.width_scale)*0.64*1*max(0.001,parent.x_aspect)} {max(0,parent.core_size)*max(0,parent.width_scale)*0.64*1}}
+ name CoreBlur0
+ xpos -540
+ ypos 240
+}
+set cgCoreBlur0 [stack 0]
+push $cgCoreBlur0
+Multiply {
+ channels rgb
+ value 0.58
+ name CoreWeight0
+ xpos -540
+ ypos 480
+}
+set cgCoreWeight0 [stack 0]
+push $cgExtractEmitters
+Blur {
+ channels rgb
+ filter gaussian
+ crop false
+ size {{max(0,parent.core_size)*max(0,parent.width_scale)*1.48*1*max(0.001,parent.x_aspect)} {max(0,parent.core_size)*max(0,parent.width_scale)*1.48*1}}
+ name CoreBlur1
+ xpos -315
+ ypos 240
+}
+set cgCoreBlur1 [stack 0]
+push $cgCoreBlur1
+Multiply {
+ channels rgb
+ value 0.42
+ name CoreWeight1
+ xpos -315
+ ypos 480
+}
+set cgCoreWeight1 [stack 0]
+push $cgCoreWeight1
+push $cgCoreWeight0
+Merge2 {
+ inputs 2
+ operation plus
+ Achannels rgb
+ Bchannels rgb
+ output rgb
+ bbox union
+ name CorePair
+ xpos -540
+ ypos 530
+}
+set cgCorePair [stack 0]
+push $cgCorePair
+Expression {
+ temp_name0 peak
+ temp_expr0 "max(r,max(g,b))"
+ temp_name1 blend
+ temp_expr1 "0*parent.color_mix"
+ expr0 "parent.core_gain*(r*(1-blend)+peak*parent.halo_color.r*blend)"
+ expr1 "parent.core_gain*(g*(1-blend)+peak*parent.halo_color.g*blend)"
+ expr2 "parent.core_gain*(b*(1-blend)+peak*parent.halo_color.b*blend)"
+ expr3 "0"
+ name CoreShape
+ xpos -540
+ ypos 580
+}
+set cgCoreShape [stack 0]
+push $cgExtractEmitters
+Blur {
+ channels rgb
+ filter gaussian
+ crop false
+ size {{max(0,parent.body_size)*max(0,parent.width_scale)*0.64*1*max(0.001,parent.x_aspect)} {max(0,parent.body_size)*max(0,parent.width_scale)*0.64*1}}
+ name BodyBlur0
+ xpos 0
+ ypos 240
+}
+set cgBodyBlur0 [stack 0]
+push $cgBodyBlur0
+Multiply {
+ channels rgb
+ value 0.58
+ name BodyWeight0
+ xpos 0
+ ypos 480
+}
+set cgBodyWeight0 [stack 0]
+push $cgExtractEmitters
+Blur {
+ channels rgb
+ filter gaussian
+ crop false
+ size {{max(0,parent.body_size)*max(0,parent.width_scale)*1.48*1*max(0.001,parent.x_aspect)} {max(0,parent.body_size)*max(0,parent.width_scale)*1.48*1}}
+ name BodyBlur1
+ xpos 225
+ ypos 240
+}
+set cgBodyBlur1 [stack 0]
+push $cgBodyBlur1
+Multiply {
+ channels rgb
+ value 0.42
+ name BodyWeight1
+ xpos 225
+ ypos 480
+}
+set cgBodyWeight1 [stack 0]
+push $cgBodyWeight1
+push $cgBodyWeight0
+Merge2 {
+ inputs 2
+ operation plus
+ Achannels rgb
+ Bchannels rgb
+ output rgb
+ bbox union
+ name BodyPair
+ xpos 0
+ ypos 530
+}
+set cgBodyPair [stack 0]
+push $cgBodyPair
+Expression {
+ temp_name0 peak
+ temp_expr0 "max(r,max(g,b))"
+ temp_name1 blend
+ temp_expr1 "0.4*parent.color_mix"
+ expr0 "parent.body_gain*(r*(1-blend)+peak*parent.halo_color.r*blend)"
+ expr1 "parent.body_gain*(g*(1-blend)+peak*parent.halo_color.g*blend)"
+ expr2 "parent.body_gain*(b*(1-blend)+peak*parent.halo_color.b*blend)"
+ expr3 "0"
+ name BodyShape
+ xpos 0
+ ypos 580
+}
+set cgBodyShape [stack 0]
+push $cgExtractEmitters
+Blur {
+ channels rgb
+ filter gaussian
+ crop false
+ size {{max(0,parent.halo_size)*max(0,parent.width_scale)*0.64*max(0.001,parent.red_width)*max(0.001,parent.x_aspect)} {max(0,parent.halo_size)*max(0,parent.width_scale)*0.64*max(0.001,parent.red_width)}}
+ name HaloRed0
+ xpos 650
+ ypos 240
+}
+set cgHaloRed0 [stack 0]
+push $cgExtractEmitters
+Blur {
+ channels rgb
+ filter gaussian
+ crop false
+ size {{max(0,parent.halo_size)*max(0,parent.width_scale)*0.64*max(0.001,parent.green_width)*max(0.001,parent.x_aspect)} {max(0,parent.halo_size)*max(0,parent.width_scale)*0.64*max(0.001,parent.green_width)}}
+ name HaloGreen0
+ xpos 716
+ ypos 275
+}
+set cgHaloGreen0 [stack 0]
+push $cgExtractEmitters
+Blur {
+ channels rgb
+ filter gaussian
+ crop false
+ size {{max(0,parent.halo_size)*max(0,parent.width_scale)*0.64*max(0.001,parent.blue_width)*max(0.001,parent.x_aspect)} {max(0,parent.halo_size)*max(0,parent.width_scale)*0.64*max(0.001,parent.blue_width)}}
+ name HaloBlue0
+ xpos 782
+ ypos 310
+}
+set cgHaloBlue0 [stack 0]
+push $cgHaloGreen0
+push $cgHaloRed0
+Copy {
+ inputs 2
+ from0 rgba.green
+ to0 rgba.green
+ name AssembleGreen0
+ xpos 650
+ ypos 393
+}
+set cgAssembleGreen0 [stack 0]
+push $cgHaloBlue0
+push $cgAssembleGreen0
+Copy {
+ inputs 2
+ from0 rgba.blue
+ to0 rgba.blue
+ name AssembleBlue0
+ xpos 650
+ ypos 431
+}
+set cgAssembleBlue0 [stack 0]
+push $cgAssembleBlue0
+Multiply {
+ channels rgb
+ value 0.58
+ name HaloWeight0
+ xpos 650
+ ypos 480
+}
+set cgHaloWeight0 [stack 0]
+push $cgExtractEmitters
+Blur {
+ channels rgb
+ filter gaussian
+ crop false
+ size {{max(0,parent.halo_size)*max(0,parent.width_scale)*1.48*max(0.001,parent.red_width)*max(0.001,parent.x_aspect)} {max(0,parent.halo_size)*max(0,parent.width_scale)*1.48*max(0.001,parent.red_width)}}
+ name HaloRed1
+ xpos 875
+ ypos 240
+}
+set cgHaloRed1 [stack 0]
+push $cgExtractEmitters
+Blur {
+ channels rgb
+ filter gaussian
+ crop false
+ size {{max(0,parent.halo_size)*max(0,parent.width_scale)*1.48*max(0.001,parent.green_width)*max(0.001,parent.x_aspect)} {max(0,parent.halo_size)*max(0,parent.width_scale)*1.48*max(0.001,parent.green_width)}}
+ name HaloGreen1
+ xpos 941
+ ypos 275
+}
+set cgHaloGreen1 [stack 0]
+push $cgExtractEmitters
+Blur {
+ channels rgb
+ filter gaussian
+ crop false
+ size {{max(0,parent.halo_size)*max(0,parent.width_scale)*1.48*max(0.001,parent.blue_width)*max(0.001,parent.x_aspect)} {max(0,parent.halo_size)*max(0,parent.width_scale)*1.48*max(0.001,parent.blue_width)}}
+ name HaloBlue1
+ xpos 1007
+ ypos 310
+}
+set cgHaloBlue1 [stack 0]
+push $cgHaloGreen1
+push $cgHaloRed1
+Copy {
+ inputs 2
+ from0 rgba.green
+ to0 rgba.green
+ name AssembleGreen1
+ xpos 875
+ ypos 393
+}
+set cgAssembleGreen1 [stack 0]
+push $cgHaloBlue1
+push $cgAssembleGreen1
+Copy {
+ inputs 2
+ from0 rgba.blue
+ to0 rgba.blue
+ name AssembleBlue1
+ xpos 875
+ ypos 431
+}
+set cgAssembleBlue1 [stack 0]
+push $cgAssembleBlue1
+Multiply {
+ channels rgb
+ value 0.42
+ name HaloWeight1
+ xpos 875
+ ypos 480
+}
+set cgHaloWeight1 [stack 0]
+push $cgHaloWeight1
+push $cgHaloWeight0
+Merge2 {
+ inputs 2
+ operation plus
+ Achannels rgb
+ Bchannels rgb
+ output rgb
+ bbox union
+ name HaloPair
+ xpos 650
+ ypos 530
+}
+set cgHaloPair [stack 0]
+push $cgHaloPair
+Expression {
+ temp_name0 peak
+ temp_expr0 "max(r,max(g,b))"
+ temp_name1 blend
+ temp_expr1 "1*parent.color_mix"
+ expr0 "parent.halo_gain*(r*(1-blend)+peak*parent.halo_color.r*blend)"
+ expr1 "parent.halo_gain*(g*(1-blend)+peak*parent.halo_color.g*blend)"
+ expr2 "parent.halo_gain*(b*(1-blend)+peak*parent.halo_color.b*blend)"
+ expr3 "0"
+ name HaloShape
+ xpos 650
+ ypos 580
+}
+set cgHaloShape [stack 0]
+push $cgBodyShape
+push $cgCoreShape
+Merge2 {
+ inputs 2
+ operation plus
+ Achannels rgb
+ Bchannels rgb
+ output rgb
+ bbox union
+ name CoreAndBody
+ xpos 0
+ ypos 640
+}
+set cgCoreAndBody [stack 0]
+push $cgHaloShape
+push $cgCoreAndBody
+Merge2 {
+ inputs 2
+ operation plus
+ Achannels rgb
+ Bchannels rgb
+ output rgb
+ bbox union
+ name AllLight
+ xpos 0
+ ypos 690
+}
+set cgAllLight [stack 0]
+push $cgAllLight
+Multiply {
+ channels rgb
+ value {{pow(2,parent.glow_ev)*parent.mix_glow}}
+ name GlowExposure
+ xpos 0
+ ypos 745
+}
+set cgGlowExposure [stack 0]
+push $cgHaloShape
+Multiply {
+ channels rgb
+ value {{pow(2,parent.glow_ev)*parent.mix_glow}}
+ name OuterExposure
+ xpos 650
+ ypos 745
+}
+set cgOuterExposure [stack 0]
+push $cgGlowExposure
+push $cgImage
+Merge2 {
+ inputs 2
+ operation plus
+ Achannels rgb
+ Bchannels rgb
+ output rgb
+ bbox union
+ name AddToBeauty
+ xpos -240
+ ypos 805
+}
+set cgAddToBeauty [stack 0]
+push $cgGlowExposure
+push $cgImage
+Merge2 {
+ inputs 2
+ operation screen
+ Achannels rgb
+ Bchannels rgb
+ output rgb
+ bbox union
+ screen_alpha false
+ disable {{parent.mix_glow==0}}
+ name ScreenToBeauty
+ xpos -410
+ ypos 805
+}
+set cgScreenToBeauty [stack 0]
+push $cgScreenToBeauty
+push $cgAddToBeauty
+Switch {
+ inputs 2
+ which {{parent.composite_mode}}
+ name CompositeMode
+ xpos -240
+ ypos 850
+}
+set cgCompositeMode [stack 0]
+push $cgCoreShape
+Multiply {
+ channels rgb
+ value {{pow(2,parent.glow_ev)*parent.mix_glow}}
+ name CoreExposure
+ xpos -675
+ ypos 745
+}
+set cgCoreExposure [stack 0]
+push $cgBodyShape
+Multiply {
+ channels rgb
+ value {{pow(2,parent.glow_ev)*parent.mix_glow}}
+ name InnerExposure
+ xpos 350
+ ypos 745
+}
+set cgInnerExposure [stack 0]
+push $cgInnerExposure
+push $cgCoreExposure
+push $cgOuterExposure
+push $cgExtractEmitters
+push $cgGlowExposure
+push $cgCompositeMode
+Switch {
+ inputs 6
+ which {{parent.view_mode}}
+ name ViewResult
+ xpos 0
+ ypos 870
+}
+set cgViewResult [stack 0]
+push $cgViewResult
+Output {
+ name Final
+ xpos 0
+ ypos 920
+}
+set cgFinal [stack 0]
+end_group

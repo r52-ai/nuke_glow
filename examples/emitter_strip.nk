@@ -1,0 +1,67 @@
+Root {
+ first_frame 1
+ last_frame 1
+ frame 1
+ fps 24
+ format "1920 1080 0 0 1920 1080 1 HD_1080"
+ colorManagement OCIO
+ OCIO_config fn-nuke_cg-config-v2.2.0_aces-v1.3_ocio-v2.4
+ workingSpaceLUT ACEScg
+}
+Constant {
+ inputs 0
+ format "1920 1080 0 0 1920 1080 1 HD_1080"
+ color {0.05 0.05 0.05 1}
+ name GreyPlate
+ xpos 200
+ ypos 0
+}
+set grey [stack 0]
+Expression {
+ temp_name0 bar
+ temp_expr0 "(x>400&&x<1520&&abs(y-540)<3)?1:0"
+ expr0 "bar*(x<960?4:0.1)"
+ expr1 "bar*(x<960?0.25:2)"
+ expr2 "bar*4"
+ expr3 "0"
+ name EmissionStrip
+ xpos -50
+ ypos 100
+}
+set strip [stack 0]
+push $strip
+push $grey
+Merge2 {
+ inputs 2
+ operation plus
+ Achannels rgb
+ Bchannels rgb
+ output rgb
+ bbox union
+ name PlateWithEmitter
+ xpos 200
+ ypos 210
+}
+set PlateWithEmitter [stack 0]
+push $strip
+push $PlateWithEmitter
+ControlledGlow {
+ inputs 2
+ name StripGlow
+ cut 0
+ body_size 24
+ halo_size 100
+ mix_glow 0.5
+ xpos 200
+ ypos 315
+}
+set result [stack 0]
+push $strip
+push $PlateWithEmitter
+push $result
+Viewer {
+ inputs 3
+ name Compare
+ xpos 200
+ ypos 430
+}
